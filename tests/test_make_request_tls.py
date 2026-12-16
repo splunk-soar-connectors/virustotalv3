@@ -7,7 +7,9 @@
 """Use real HTTPX clients so unsupported request options cannot pass silently."""
 
 import json
+import ssl
 
+import certifi
 import httpx
 import pytest
 
@@ -16,6 +18,8 @@ import app
 
 @pytest.fixture
 def http_clients(monkeypatch):
+    for name in ("REQUESTS_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+        monkeypatch.delenv(name, raising=False)
     clients = []
     verification = []
     requests = []
@@ -83,3 +87,48 @@ def test_make_request_closes_client_when_vendor_returns_error(http_clients):
 
     assert len(requests) == 1
     assert clients[0].is_closed
+
+
+def test_connectivity_and_upload_use_the_soar_ca_bundle(http_clients, monkeypatch):
+    _, verification, requests = http_clients
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", certifi.where())
+    asset = app.Asset(apikey="fixture-api-key", rate_limit=False)
+    upload_url = "https://www.virustotal.com/api/v3/files/upload"
+
+    app.test_connectivity.__wrapped__(None, asset)
+    app._make_request(asset, "POST", upload_url, cacheable=False)
+
+    assert [str(request.url) for request in requests] == [
+        "https://www.virustotal.com/api/v3/files/upload_url",
+        upload_url,
+    ]
+    assert len(verification) == 2
+    for context in verification:
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname
+        assert context.cert_store_stats()["x509_ca"] > 0
+
+
+@pytest.mark.parametrize("override", ["SSL_CERT_FILE", "SSL_CERT_DIR"])
+def test_explicit_httpx_ca_setting_takes_precedence(
+    http_clients, monkeypatch, tmp_path, override
+):
+    _, verification, _ = http_clients
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(tmp_path / "missing.pem"))
+    monkeypatch.setenv(override, str(tmp_path))
+    asset = app.Asset(apikey="fixture-api-key", rate_limit=False)
+
+    with asset.get_client():
+        assert verification == [True]
+
+
+def test_explicit_verification_setting_skips_the_soar_bundle(
+    http_clients, monkeypatch, tmp_path
+):
+    _, verification, _ = http_clients
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(tmp_path / "missing.pem"))
+    asset = app.Asset(apikey="fixture-api-key", rate_limit=False)
+
+    with asset.get_client(verify=False):
+        assert verification == [False]
