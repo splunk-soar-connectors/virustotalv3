@@ -12,8 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import httpx
+import os
 from pathlib import Path
 import shutil
+import ssl
 import tempfile
 
 from soar_sdk.abstract import SOARClient
@@ -118,6 +120,16 @@ class Asset(BaseAsset):
     )
 
     def get_client(self, *, verify: bool = True) -> httpx.Client:
+        tls_verify: bool | ssl.SSLContext = verify
+        # SOAR exposes imported CAs via REQUESTS_CA_BUNDLE. Keep HTTPX overrides.
+        ca_bundle = os.getenv("REQUESTS_CA_BUNDLE")
+        if (
+            verify
+            and ca_bundle
+            and not (os.getenv("SSL_CERT_FILE") or os.getenv("SSL_CERT_DIR"))
+        ):
+            tls_verify = ssl.create_default_context(cafile=ca_bundle)
+
         headers = {
             "x-apikey": self.apikey,
         }
@@ -125,7 +137,7 @@ class Asset(BaseAsset):
             base_url="https://www.virustotal.com/api/v3/",
             timeout=self.timeout,
             headers=headers,
-            verify=verify,
+            verify=tls_verify,
         )
 
 
@@ -247,14 +259,7 @@ def _make_request(
 ) -> dict:
     if endpoint.startswith(("http://", "https://")):
         endpoint = validate_upload_url(endpoint)
-        client = httpx.Client(
-            timeout=asset.timeout,
-            headers={
-                "x-apikey": asset.apikey,
-            },
-        )
-    else:
-        client = asset.get_client()
+    client = asset.get_client()
 
     # Only cache ordinary reputation GETs. Detonation/reanalysis callers opt out,
     # and mutating requests must never be satisfied from or stored in the cache.
