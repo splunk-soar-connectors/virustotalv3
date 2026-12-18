@@ -881,15 +881,25 @@ class DetonateFileOutput(PermissiveActionOutput):
     scan_id: Optional[str]
 
 
+def _sleep_with_progress(wait_time: float, scan_id: str) -> None:
+    """Sleep in short intervals and keep SOAR informed while analysis is pending."""
+    while wait_time > 0:
+        logger.progress(f"Waiting for VirusTotal analysis {scan_id}")
+        sleep_interval = min(60.0, wait_time)
+        time.sleep(sleep_interval)
+        wait_time -= sleep_interval
+
+
 def poll_for_result(
     scan_id: str, poll_interval: float, wait_time: float, asset: Asset
 ) -> tuple[dict, DetonateSummary]:
     if wait_time < 0:
         raise ActionFailure(f"Wait time must be greater than 0, got {wait_time}")
-    time.sleep(wait_time)
+    _sleep_with_progress(wait_time, scan_id)
     # since we sleep for 1 minute, num_attempts is the number of minutes to poll
     num_attempts = poll_interval
     while num_attempts > 0:
+        logger.progress(f"Waiting for VirusTotal analysis {scan_id}")
         resp_json = _make_request(
             asset,
             "GET",
@@ -916,7 +926,7 @@ def poll_for_result(
             return resp_json["data"], summary
 
         num_attempts -= 1
-        time.sleep(60)
+        _sleep_with_progress(60, scan_id)
 
     raise ActionFailure(f"No result found for scan ID {scan_id}")
 
