@@ -44,6 +44,19 @@ def analysis():
     }
 
 
+def test_sleep_with_progress_chunks_long_waits(monkeypatch):
+    sleep = Mock()
+    progress = Mock()
+    monkeypatch.setattr(app.time, "sleep", sleep)
+    monkeypatch.setattr(app.logger, "progress", progress)
+
+    app._sleep_with_progress(125, "test-analysis")
+
+    assert [call.args[0] for call in sleep.call_args_list] == [60, 60, 5]
+    assert progress.call_count == 3
+    progress.assert_called_with("Waiting for VirusTotal analysis test-analysis")
+
+
 @pytest.mark.parametrize("state", ["completed", "queued", "http_error"])
 def test_get_report_handles_analysis_response(state, analysis, monkeypatch):
     calls = []
@@ -59,6 +72,8 @@ def test_get_report_handles_analysis_response(state, analysis, monkeypatch):
         return httpx.Response(200, json={"data": analysis})
 
     monkeypatch.setattr(app.time, "sleep", lambda _seconds: None)
+    progress = Mock()
+    monkeypatch.setattr(app.logger, "progress", progress)
     soar = Mock()
     with httpx.Client(
         base_url="https://www.virustotal.com/api/v3/",
@@ -74,6 +89,9 @@ def test_get_report_handles_analysis_response(state, analysis, monkeypatch):
         params = app.GetReportParams(scan_id="test-analysis")
         if state == "completed":
             report = app.get_report.__wrapped__(params, soar, asset)
+            progress.assert_called_once_with(
+                "Waiting for VirusTotal analysis test-analysis"
+            )
             assert report.id == analysis["id"]
             assert report.type == "analysis"
             assert report.attributes.status == "completed"
