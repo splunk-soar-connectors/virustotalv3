@@ -1,3 +1,5 @@
-# Bug Fixes
+# Breaking Changes
 
-* Use the configured SOAR or Automation Broker CA bundle for VirusTotal API calls and file uploads.
+# Features
+
+# Bug Fixes

@@ -1228,7 +1228,7 @@ wheels = [
 
 [[package]]
 name = "virustotalv3"
-version = "3.0.14"
+version = "3.0.15"
 source = { virtual = "." }
 dependencies = [
     { name = "httpx" },
