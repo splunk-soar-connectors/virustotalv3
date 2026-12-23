@@ -8,7 +8,8 @@ authors = [
     { name = "jang@splunk.com" },
 ]
 dependencies = [
-    "splunk-soar-sdk>=7.3.1,<8.0.0",
+    "httpx>=0.28.1,<1",
+    "splunk-soar-sdk>=10.1.1,<11",
 ]
 
 [tool.soar.app]
@@ -25,11 +26,13 @@ dev = [
     "pytest-mock>=3.14.0,<4",
     "pytest-watch>=4.2.0,<5",
     "ruff>=0.11.6,<1",
-    "splunk-soar-sdk>=7.3.1,<8.0.0",
 ]
 
 [[tool.uv.index]]
 url = "https://pypi.python.org/simple"
+
+[tool.uv.sources]
+splunk-soar-sdk = { git = "https://github.com/phantomcyber/splunk-soar-sdk.git", rev = "5a605abb040c507dbe35bad62fdb8a3c84a9ad8b" }
 
 [tool.uv]
 environments = [
